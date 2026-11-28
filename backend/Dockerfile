@@ -1,7 +1,7 @@
 # dezetrein API image. Build from the backend folder:
 #   docker build --build-arg VERSION=0.1.0 -t dezetrein-backend .
 
-FROM golang:1.27.3-alpine AS build
+FROM golang:1.27.4-alpine AS build
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod ./
