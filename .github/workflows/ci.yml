@@ -25,7 +25,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: backend/go.mod
           # No third-party modules yet, so there is no go.sum to key a cache on.
@@ -196,7 +196,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
       - name: Upload Trivy results
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: always() && hashFiles(format('trivy-{0}.sarif', matrix.service)) != ''
         continue-on-error: true
         with:
