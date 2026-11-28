@@ -18,9 +18,9 @@
     "stack:down": "docker compose -f ../docker-compose.e2e.yml down"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.1",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.10",
     "typescript": "7.0.2"
   }
 }
