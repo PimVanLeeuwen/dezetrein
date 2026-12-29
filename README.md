@@ -26,6 +26,7 @@ Your location is used only to find your train: it is sent in the body of one req
 | `docs/` | Design notes: [how trains are matched](docs/matching.md) |
 | `e2e/` | End-to-end tests (Playwright) against the full stack in fixture mode |
 | `deploy/` | Production compose example and its `.env.example` |
+| `scripts/` | Release helpers used by CI |
 | `web/` | Website: React + TypeScript + Vite + Tailwind, served by nginx, which forwards `/api` to the backend |
 
 ## Development
@@ -97,6 +98,10 @@ CI publishes two images to GitHub Container Registry after approval on the `prod
 - Both images have a Docker health check. The backend's is `server -healthcheck`, a liveness check; whether the NS data is fresh is in the `vehicles` part of `/healthz` (`"stale": false`), for a monitor on the same network to check at `http://backend:8080/healthz`. The public `/healthz` is not forwarded by the web container.
 - With Watchtower running with `--label-enable`, each approved publish of `:latest` is deployed; pin a tag with `BACKEND_IMAGE` and `WEB_IMAGE` to hold or roll back.
 - The privacy page promises no cookies and no third-party requests. In front of the site, keep any feature off that adds cookies or scripts (for Cloudflare: Bot Fight Mode, Web Analytics, Rocket Loader, Email Address Obfuscation, Zaraz), and do not cache `/api/*` at the edge.
+
+### Releases
+
+Work lands on `develop` through pull requests, Dependabot's included (Mondays at 09:00). A release is a pull request from `develop` into `main` titled `vX.Y.Z`: that title is the version, so nothing in the code is bumped. After the merge and the approval, CI publishes the images and creates the GitHub release with generated notes. The helpers are in [`scripts/release.mjs`](scripts/release.mjs), tested with `node --test 'scripts/*.test.mjs'`.
 
 ## Data and affiliation
 

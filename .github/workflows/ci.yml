@@ -1,12 +1,12 @@
 name: CI
 
 on:
-  # Pushes to main build and publish the images. Pull requests into main are tested before merge.
-  # Work happens on main for now; develop is added to both triggers at launch.
+  # Pushes to main only: they come from a release PR (develop into main, titled vX.Y.Z) and build
+  # and publish the images. Work reaches develop through pull requests, which run the tests here.
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,7 +27,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
+          # go.mod names only the minor version, so this is the newest patch, as in the Dockerfile.
           go-version-file: backend/go.mod
+          check-latest: true
           # No third-party modules yet, so there is no go.sum to key a cache on.
           cache: false
       - name: Check formatting
@@ -106,27 +108,59 @@ jobs:
         if: always()
         run: docker compose -f ../docker-compose.e2e.yml down
 
+  # ==================== RELEASE VERSION (main only) ====================
+  # The version is the title of the release PR (vX.Y.Z) that produced this push; web/package.json
+  # only holds 0.0.0. A push to main without such a PR stops here, before any approval or build,
+  # so nothing is published without a version.
+  release-version:
+    name: Read release version
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      pr: ${{ steps.version.outputs.pr }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read release version from the merged PR title
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '[.[] | select(.base.ref == "main")][0] // empty')
+          if [ -z "$pr" ]; then
+            echo "::error::No PR into main found for $SHA. Release through a PR from develop titled vX.Y.Z."
+            exit 1
+          fi
+          version=$(node scripts/release.mjs parse "$(jq -r '.title' <<<"$pr")")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "pr=$(jq -r '.number' <<<"$pr")" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$version"
+
   # ==================== PUBLISH GATE (main only) ====================
   # Nothing reaches GHCR until the owner approves it, so a merge alone cannot publish an image.
   # Enforced by the `production` environment's required reviewer (repo Settings > Environments).
   # One gate job, so one approval releases both image builds.
   approve-publish:
     name: Await publish approval
-    needs: [backend, web, e2e]
+    needs: [backend, web, e2e, release-version]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - run: echo "Publishing ${{ github.sha }} approved."
+      - run: echo "Publishing v${{ needs.release-version.outputs.version }} (${{ github.sha }}) approved."
 
   # ==================== BUILD & PUSH IMAGES (main only) ====================
-  # Images are tagged :latest and :main-<sha>, for the amd64 NAS, plus :v<version> (from
-  # web/package.json) once, for the build that releases that version. A version tag never moves
-  # afterwards, so pinning it is a safe way to hold or roll back. Watchtower on the NAS follows
-  # :latest, so an approved publish goes live in its nightly run.
+  # Images are tagged :latest, :v<version> (the release PR title) and :main-<sha>, for the amd64
+  # NAS. Every release has a new version, so pinning :v<version> is a safe way to hold or roll
+  # back. Watchtower on the NAS follows :latest, so an approved publish goes live in its nightly run.
   images:
     name: Build & push (${{ matrix.service }})
-    needs: [approve-publish]
+    needs: [approve-publish, release-version]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -139,30 +173,22 @@ jobs:
         service: [backend, web]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Resolve version, image name and tags
+      - name: Resolve image name and tags
         id: meta
         env:
           REPO: ${{ github.repository }}
           SERVICE: ${{ matrix.service }}
           SHA: ${{ github.sha }}
+          VERSION: ${{ needs.release-version.outputs.version }}
         run: |
-          version=$(node -p "require('./web/package.json').version")
           # GHCR requires a lowercase namespace.
           image="ghcr.io/$(echo "$REPO" | tr '[:upper:]' '[:lower:]')-$SERVICE"
-          tags="$image:latest"$'\n'"$image:main-$SHA"
-          # The release job tags v<version> after this job; until then the version is new, and
-          # this build is the one that releases it.
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
-            build="$version+${SHA:0:7}"
-          else
-            build="$version"
-            tags="$tags"$'\n'"$image:v$version"
-          fi
           {
             echo "image=$image"
-            echo "build=$build"
             echo "tags<<EOF"
-            echo "$tags"
+            echo "$image:latest"
+            echo "$image:v$VERSION"
+            echo "$image:main-$SHA"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -179,10 +205,9 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          # The version /healthz reports: the release version, or version+commit for a build
-          # published without a new version.
+          # The version /healthz reports.
           build-args: |
-            VERSION=${{ steps.meta.outputs.build }}
+            VERSION=${{ needs.release-version.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
       # Image scanning is best-effort: it must not block a deploy whose images are already pushed.
@@ -203,30 +228,36 @@ jobs:
           sarif_file: trivy-${{ matrix.service }}.sarif
           category: trivy-${{ matrix.service }}
 
-  # ==================== GITHUB RELEASE (new version only) ====================
-  # A release v<version> is cut only when that tag does not exist yet, so a push to main that
-  # does not change the version just refreshes :latest.
+  # ==================== GITHUB RELEASE (main only) ====================
+  # Tag v<version> on the release commit, with notes generated from the release PR's commits
+  # (dependency bumps in their own section). The tag check only matters when a run is re-run: the
+  # Release Title Check already demands a new version.
   release:
     name: GitHub Release
-    needs: images
+    needs: [images, release-version]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Resolve version
-        id: version
-        run: echo "version=$(node -p "require('./web/package.json').version")" >> "$GITHUB_OUTPUT"
       - name: Create release when the tag is new
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VERSION: v${{ needs.release-version.outputs.version }}
+          PR_NUMBER: ${{ needs.release-version.outputs.pr }}
         run: |
-          if git ls-remote --tags origin "v$VERSION" | grep -q .; then
-            echo "v$VERSION already released"
-          else
-            gh release create "v$VERSION" --title "v$VERSION" --generate-notes
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null; then
+            echo "$VERSION already released"
+            exit 0
           fi
+          {
+            echo "Release PR: #$PR_NUMBER"
+            echo ""
+            gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/commits" \
+              --jq '.[].commit.message | split("\n")[0]' | node scripts/release.mjs notes
+          } > "$RUNNER_TEMP/release_body.md"
+          gh release create "$VERSION" --target "$SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/release_body.md"

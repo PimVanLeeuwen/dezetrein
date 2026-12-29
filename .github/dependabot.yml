@@ -5,14 +5,15 @@ version: 2
 # only: security updates bypass it. Majors are grouped apart from minor/patch, so one blocked
 # major cannot hold back routine (often security) updates.
 #
-# target-branch is main while the project works on main only; it moves to develop at launch.
+# Every entry targets develop; updates reach main with the next release PR (titled vX.Y.Z). Nothing
+# merges on its own: the maintainer picks the PRs each week and releases them together.
 # Review requests come from CODEOWNERS.
 
 updates:
   - package-ecosystem: "gomod"
     directory: "/backend"
-    target-branch: "main"
-    schedule: { interval: "weekly", day: "saturday", time: "10:00", timezone: "Europe/Amsterdam" }
+    target-branch: "develop"
+    schedule: { interval: "weekly", day: "monday", time: "09:00", timezone: "Europe/Amsterdam" }
     cooldown: { default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 3 }
     open-pull-requests-limit: 3
     labels: ["dependencies", "backend"]
@@ -22,8 +23,8 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/web"
-    target-branch: "main"
-    schedule: { interval: "weekly", day: "saturday", time: "10:00", timezone: "Europe/Amsterdam" }
+    target-branch: "develop"
+    schedule: { interval: "weekly", day: "monday", time: "09:00", timezone: "Europe/Amsterdam" }
     cooldown: { default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 3 }
     open-pull-requests-limit: 3
     labels: ["dependencies", "frontend"]
@@ -38,8 +39,8 @@ updates:
 
   - package-ecosystem: "npm"
     directory: "/e2e"
-    target-branch: "main"
-    schedule: { interval: "weekly", day: "saturday", time: "10:00", timezone: "Europe/Amsterdam" }
+    target-branch: "develop"
+    schedule: { interval: "weekly", day: "monday", time: "09:00", timezone: "Europe/Amsterdam" }
     cooldown: { default-days: 7, semver-major-days: 30, semver-minor-days: 7, semver-patch-days: 3 }
     open-pull-requests-limit: 3
     labels: ["dependencies", "e2e"]
@@ -49,8 +50,8 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
-    target-branch: "main"
-    schedule: { interval: "weekly", day: "saturday", time: "10:00", timezone: "Europe/Amsterdam" }
+    target-branch: "develop"
+    schedule: { interval: "weekly", day: "monday", time: "09:00", timezone: "Europe/Amsterdam" }
     # github-actions and docker support only default-days.
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
@@ -61,8 +62,8 @@ updates:
 
   - package-ecosystem: "docker"
     directories: ["/backend", "/web"]
-    target-branch: "main"
-    schedule: { interval: "weekly", day: "saturday", time: "10:00", timezone: "Europe/Amsterdam" }
+    target-branch: "develop"
+    schedule: { interval: "weekly", day: "monday", time: "09:00", timezone: "Europe/Amsterdam" }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
     labels: ["dependencies", "docker"]

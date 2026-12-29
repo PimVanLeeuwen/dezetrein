@@ -1,3 +1,8 @@
+<!--
+Release PR (develop into main): title it vX.Y.Z, for example v1.1.0. That title is the release
+version; nothing in the code needs bumping. The GitHub release notes are generated from the commits.
+-->
+
 ## What does this PR do?
 <!-- Brief description of the changes -->
 
@@ -5,6 +10,7 @@
 - [ ] Bug fix
 - [ ] New feature
 - [ ] Refactor / code improvement
+- [ ] Dependency updates
 - [ ] Documentation
 - [ ] CI / DevOps
 - [ ] Other: <!-- describe -->

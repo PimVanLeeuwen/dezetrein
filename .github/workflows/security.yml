@@ -1,6 +1,6 @@
 name: Security
 
-# Triggers: pull requests into main, pushes to main, weekly and manual.
+# Triggers: pull requests into main and develop, pushes to main, weekly and manual.
 #
 # Blocking policy: a job fails on any leaked secret, on a Go vulnerability that the code actually
 # reaches (govulncheck), and on CRITICAL findings elsewhere (npm audit, Trivy with a fix
@@ -10,11 +10,11 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   schedule:
-    # Weekly on Saturday morning, a few hours before Dependabot (10:00 Amsterdam), so a new CVE in
+    # Weekly on Monday morning, shortly before Dependabot (09:00 Amsterdam), so a new CVE in
     # an unchanged dependency surfaces without waiting for a push.
-    - cron: '0 6 * * 6'
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 concurrency:
@@ -45,7 +45,7 @@ jobs:
       contents: read
       security-events: write
     container:
-      image: semgrep/semgrep:1.184.0@sha256:cc1b68266f267878b39739373ea9985b9a78e5d64497dd875c8de100b22695ed
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Report only. Explicit rule packs with metrics off, instead of `--config auto`, which
@@ -88,12 +88,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
+          # go.mod names only the minor version, so this is the newest patch, as in the Dockerfile.
           go-version-file: backend/go.mod
+          check-latest: true
           cache: false
       # Also checks the Go standard library of the toolchain in go.mod. Fails only on
       # vulnerabilities in code the program actually calls.
       - name: Run govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   npm-audit:
     name: Dependency audit (npm)
